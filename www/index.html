@@ -286,20 +286,22 @@ function savePDF(){const t=T(),{b,st}=calc(t),tot=t.expenses.reduce((s,e)=>s+e.a
  ob[1]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
  let out='%PDF-1.4\n';const off=[];ob.forEach((o,i)=>{off.push(out.length);out+=`${i+1} 0 obj\n${o}\nendobj\n`});
  const xr=out.length;out+=`xref\n0 ${ob.length+1}\n0000000000 65535 f \n`+off.map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${ob.length+1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
- saveFile(t.name.replace(/[^\w-]+/g,'_')+'_TripKhata.pdf',out,'application/pdf')}
+ saveFile(t.name.replace(/[^\w-]+/g,'_')+'_'+FSAFE()+'.pdf',out,'application/pdf')}
 
 // ---- Step 2: Save & Backup ----
 const CAP=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform());
-const FS=CAP&&Capacitor.Plugins.Filesystem,SH=CAP&&Capacitor.Plugins.Share,FN='TripKhata_backup.json';
+const FS=CAP&&Capacitor.Plugins.Filesystem,SH=CAP&&Capacitor.Plugins.Share;
+const STORE_NAME='Fare Tally';/* fixed: matches the Android app name; does NOT change when the in-app name is renamed */
+const DIRN=()=>STORE_NAME,FSAFE=()=>STORE_NAME.replace(/\s+/g,'_'),FN=()=>FSAFE()+'_backup.json';
 let dir=null,auto=false,bkMsg='',lastSave='';try{auto=localStorage.getItem('tk_auto')==='1'}catch(e){}
 const json=()=>JSON.stringify(S,null,2);
 function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('on'),2800)}
 const db=()=>new Promise((res,rej)=>{const r=indexedDB.open('tripkhata',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
 async function idb(k,v){const d=await db();return new Promise((res,rej)=>{const st=d.transaction('kv',v===undefined?'readonly':'readwrite').objectStore('kv'),q=v===undefined?st.get(k):st.put(v,k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})}
 async function writeAuto(){if(!auto)return;try{
- if(CAP)await FS.writeFile({path:'TripKhata/'+FN,data:json(),directory:'DOCUMENTS',encoding:'utf8',recursive:true});
+ if(CAP)await FS.writeFile({path:DIRN()+'/'+FN(),data:json(),directory:'DOCUMENTS',encoding:'utf8',recursive:true});
  else{if(!dir)throw Error('choose a folder first');if(await dir.queryPermission({mode:'readwrite'})!=='granted')throw Error('permission needed');
-  const w=await(await dir.getFileHandle(FN,{create:true})).createWritable();await w.write(json());await w.close()}
+  const w=await(await dir.getFileHandle(FN(),{create:true})).createWritable();await w.write(json());await w.close()}
  lastSave=new Date().toLocaleTimeString();bkMsg=''}catch(e){bkMsg='Autosave failed: '+e.message}renderBk()}
 window.onDataChange=()=>writeAuto();
 async function pickFolder(){try{dir=await showDirectoryPicker({mode:'readwrite'});try{await idb('dir',dir)}catch(e){}setAuto(true)}catch(e){if(e.name!=='AbortError')alert('Could not use that folder: '+e.message)}}
@@ -307,14 +309,14 @@ async function reconnect(){try{if(dir&&await dir.requestPermission({mode:'readwr
 function setAuto(v){auto=v;try{localStorage.setItem('tk_auto',v?'1':'0')}catch(e){}if(v)writeAuto();renderBk()}
 window.saveFile=async(fn,content,mime)=>{
  if(CAP){try{const data=btoa(mime==='application/pdf'?content:unescape(encodeURIComponent(content)));let r;
-  try{r=await FS.writeFile({path:'TripKhata/'+fn,data,directory:'DOCUMENTS',recursive:true});toast('Saved to Documents/TripKhata/'+fn)}
+  try{r=await FS.writeFile({path:DIRN()+'/'+fn,data,directory:'DOCUMENTS',recursive:true});toast('Saved to Documents/'+DIRN()+'/'+fn)}
   catch(e){r=await FS.writeFile({path:fn,data,directory:'CACHE'})}
   try{await SH.share({title:fn,url:r.uri,dialogTitle:'Share '+fn})}catch(e){}}catch(e){alert('Could not save file: '+e.message)}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([mime==='application/pdf'?Uint8Array.from(content,c=>c.charCodeAt(0)):content],{type:mime}));a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Downloaded '+fn)};
 function hdrAuto(){const sup=CAP||'showDirectoryPicker' in window;
  if(!sup){tab='bk';render();return alert('This browser can’t autosave to a folder. Use Chrome or Edge on a computer, or the Android app. You can still download backups in the Backup tab.')}
  if(!CAP&&!dir)return pickFolder();if(auto&&bkMsg)return reconnect();setAuto(!auto);toast(auto?'Autosave is on':'Autosave is off')}
-function dlBackup(){saveFile('TripKhata_backup_'+new Date().toISOString().slice(0,10)+'.json',json(),'application/json')}
+function dlBackup(){saveFile(FSAFE()+'_backup_'+new Date().toISOString().slice(0,10)+'.json',json(),'application/json')}
 const SID=/^[\w-]{1,40}$/;
 function okBackup(d){try{if(!d||!Array.isArray(d.trips))return false;return d.trips.every(t=>{if(!t||typeof t.id!=='string'||!SID.test(t.id)||typeof t.name!=='string'||!Array.isArray(t.members)||!Array.isArray(t.expenses))return false;
  if(t.members.some(m=>!m||typeof m.id!=='string'||!SID.test(m.id)||typeof m.name!=='string'))return false;const ids=new Set(t.members.map(m=>m.id));if(ids.size!==t.members.length)return false;
@@ -323,9 +325,9 @@ function okBackup(d){try{if(!d||!Array.isArray(d.trips))return false;return d.tr
 function restore(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!okBackup(d))throw 0;if(!d.trips.some(t=>t.id===d.cur))d.cur=null;
  ask('Replace all current data with this backup ('+d.trips.length+' trips)?','Restore').then(ok=>{if(ok){S=d;tab='trips';save();toast('Backup restored')}})}catch(e){alert('This file is not a TripKhata backup.')}inp.value=''};r.readAsText(f)}
 function renderBk(){if(!$('bkA'))return;const sup=CAP||'showDirectoryPicker' in window;const ha=$('hAuto');ha.textContent=auto?(bkMsg?'⚠ Autosave':'● Autosave on'):'○ Autosave off';ha.className=auto?(bkMsg?'warn':'on'):'';ha.title=bkMsg||(auto&&lastSave?'Last saved '+lastSave:'Tap to turn autosave on or off');
- $('bkA').innerHTML=CAP?`<div class="mu">Autosave file: Documents/TripKhata/${FN}</div>`
+ $('bkA').innerHTML=CAP?`<div class="mu">Autosave file: Documents/${esc(DIRN())}/${esc(FN())}</div>`
  :!sup?'<div class="mu">This browser can’t save to a folder. Use Chrome or Edge on a computer, or the TripKhata Android app. You can still download backups below.</div>'
- :`<div class="row" style="justify-content:space-between"><div><b>${dir?esc(dir.name):'No folder chosen'}</b><div class="mu">File: ${FN}</div></div><button class="btn s" onclick="pickFolder()">${dir?'Change folder':'Choose folder'}</button></div>${dir&&bkMsg?'<button class="btn" style="margin-top:8px" onclick="reconnect()">Allow saving to this folder</button>':''}`;
+ :`<div class="row" style="justify-content:space-between"><div><b>${dir?esc(dir.name):'No folder chosen'}</b><div class="mu">File: ${esc(FN())}</div></div><button class="btn s" onclick="pickFolder()">${dir?'Change folder':'Choose folder'}</button></div>${dir&&bkMsg?'<button class="btn" style="margin-top:8px" onclick="reconnect()">Allow saving to this folder</button>':''}`;
  $('bkT').checked=auto;$('bkT').disabled=!sup||(!CAP&&!dir);
  $('bkS').textContent=bkMsg||(auto?(lastSave?'Autosave is on. Last saved at '+lastSave+'.':'Autosave is on.'):'Autosave is off.')}
 if(!CAP&&'showDirectoryPicker' in window)idb('dir').then(d=>{dir=d||null;renderBk();if(dir&&auto)writeAuto()}).catch(()=>{});else if(CAP&&auto)writeAuto();
